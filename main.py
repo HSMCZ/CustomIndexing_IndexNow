@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""
-Universal IndexNow Sitemap Submitter
-
-- Recursively walks through sitemap indexes and sitemap files
-- Collects all page URLs for a given site
-- Submits them to the IndexNow API in batches
-- Automatically ensures that the 'requests' library is installed
-"""
 
 import subprocess
 import sys
@@ -15,19 +7,34 @@ import xml.etree.ElementTree as ET
 from urllib.parse import urlparse
 from typing import List, Optional, Set
 
+# ==========================
+#        CONFIGURATION
+# ==========================
 
-# ==========================
-#   AUTO-INSTALL REQUESTS
-# ==========================
+# 1) Your IndexNow key (the content of the .txt key file)
+INDEXNOW_KEY: str = "PUT_YOUR_INDEXNOW_KEY_CONTENT_HERE"
+
+# 2) Root sitemap URL of your website
+#    Example: "https://www.example.com/sitemap.xml"
+ROOT_SITEMAP_URL: str = "https://www.example.com/sitemap.xml"
+
+# 3) Site host (domain) to filter URLs by:
+#    - Set to None to auto-detect from ROOT_SITEMAP_URL, OR
+#    - Set explicitly, e.g. "www.example.com" or "example.com"
+SITE_HOST: Optional[str] = None
+
+# 4) Optional: direct URL of the key file.
+#    If None, it will be built as:
+#       https://<host>/<INDEXNOW_KEY>.txt
+KEY_FILE_URL: Optional[str] = None
+
+# 5) Maximum number of URLs per single IndexNow request (IndexNow allows up to 1000)
+MAX_URLS_PER_REQUEST: int = 1000
+
+# 6) IndexNow endpoint (usually you do not need to change this)
+INDEXNOW_ENDPOINT: str = "https://api.indexnow.org/indexnow"
 
 def ensure_requests_installed():
-    """
-    Ensures that the 'requests' library is available.
-    - Tries to import 'requests'
-    - If not installed, attempts to install it using:
-        python -m pip install requests
-    - If installation fails, exits the script with an error message.
-    """
     try:
         import requests  # type: ignore
         return requests
@@ -60,45 +67,7 @@ def ensure_requests_installed():
 # Single global instance of requests for the whole script
 requests = ensure_requests_installed()
 
-
-# ==========================
-#        CONFIGURATION
-# ==========================
-
-# 1) Your IndexNow key (the content of the .txt key file)
-INDEXNOW_KEY: str = "PUT_YOUR_INDEXNOW_KEY_CONTENT_HERE"
-
-# 2) Root sitemap URL of your website
-#    Example: "https://www.example.com/sitemap.xml"
-ROOT_SITEMAP_URL: str = "https://www.example.com/sitemap.xml"
-
-# 3) Site host (domain) to filter URLs by:
-#    - Set to None to auto-detect from ROOT_SITEMAP_URL, OR
-#    - Set explicitly, e.g. "www.example.com" or "example.com"
-SITE_HOST: Optional[str] = None
-
-# 4) Optional: direct URL of the key file.
-#    If None, it will be built as:
-#       https://<host>/<INDEXNOW_KEY>.txt
-KEY_FILE_URL: Optional[str] = None
-
-# 5) Maximum number of URLs per single IndexNow request (IndexNow allows up to 1000)
-MAX_URLS_PER_REQUEST: int = 1000
-
-# 6) IndexNow endpoint (usually you do not need to change this)
-INDEXNOW_ENDPOINT: str = "https://api.indexnow.org/indexnow"
-
-
-# ==========================
-#        IMPLEMENTATION
-# ==========================
-
 def get_site_host() -> str:
-    """
-    Returns the host used for URL filtering.
-    If SITE_HOST is set, it is used directly.
-    Otherwise the host is parsed from ROOT_SITEMAP_URL.
-    """
     if SITE_HOST:
         return SITE_HOST
     parsed = urlparse(ROOT_SITEMAP_URL)
@@ -106,12 +75,6 @@ def get_site_host() -> str:
 
 
 def get_key_file_url() -> str:
-    """
-    Returns the URL of the IndexNow key file.
-    If KEY_FILE_URL is set, it is used directly.
-    Otherwise it is constructed as:
-        <scheme>://<host>/<INDEXNOW_KEY>.txt
-    """
     if KEY_FILE_URL:
         return KEY_FILE_URL
     parsed = urlparse(ROOT_SITEMAP_URL)
@@ -119,12 +82,7 @@ def get_key_file_url() -> str:
     host = parsed.netloc
     return f"{scheme}://{host}/{INDEXNOW_KEY}.txt"
 
-
 def find_child_with_suffix(elem: ET.Element, suffix: str) -> Optional[ET.Element]:
-    """
-    Finds the first child element whose tag ends with the given suffix.
-    This ignores XML namespaces (e.g. '{http://...}loc').
-    """
     for child in elem:
         if child.tag.endswith(suffix):
             return child
@@ -132,10 +90,6 @@ def find_child_with_suffix(elem: ET.Element, suffix: str) -> Optional[ET.Element
 
 
 def fetch_sitemap(url: str) -> Optional[ET.Element]:
-    """
-    Downloads and parses a sitemap URL into an XML element.
-    Returns None if the content cannot be downloaded or is not valid XML.
-    """
     print(f"Fetching sitemap: {url}")
     try:
         resp = requests.get(url, timeout=30)
@@ -150,20 +104,10 @@ def fetch_sitemap(url: str) -> Optional[ET.Element]:
         print(f"Skipping {url}: response is not valid XML ({e})")
         return None
 
-
 def collect_urls_from_sitemap(
     url: str,
     seen_sitemaps: Optional[Set[str]] = None
 ) -> List[str]:
-    """
-    Recursively traverses sitemap indexes and sitemap files and
-    returns a list of all page URLs (<url><loc>...</loc></url>).
-
-    It supports:
-    - <sitemapindex> containing <sitemap><loc>URL</loc></sitemap>
-      (including URLs like /sitemap/foodstuff/0 without .xml),
-    - <urlset> containing <url><loc>URL</loc></url>.
-    """
     if seen_sitemaps is None:
         seen_sitemaps = set()
 
@@ -218,9 +162,6 @@ def collect_urls_from_sitemap(
 
 
 def send_to_indexnow(urls: List[str]) -> None:
-    """
-    Sends the list of URLs to the IndexNow endpoint in batches.
-    """
     if not urls:
         print("No URLs to send. Exiting.")
         return
